@@ -3,6 +3,8 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {UpdateChecker, isNewer} from './update.js';
+
 const TEXT = {
     fa: {
         panel: 'نوار بالا',
@@ -38,7 +40,18 @@ const TEXT = {
         ntpAutoSub: 'هنگام شروع و سپس هر ساعت. ساعت سیستم تغییر نمی‌کند؛ فقط ساعت و تاریخ این افزونه اصلاح می‌شود',
         updates: 'به‌روزرسانی',
         checkUpdates: 'بررسی نسخه جدید',
-        checkUpdatesSub: 'روزانه از GitHub پرسیده می‌شود؛ چیزی نصب نمی‌شود و فقط پیامی در پنجره نمایش داده می‌شود',
+        checkUpdatesSub: 'روزانه از GitHub پرسیده می‌شود و نسخه جدید در پنجره تقویم نمایش داده می‌شود',
+        autoInstall: 'نصب خودکار نسخه جدید',
+        autoInstallSub: 'نسخه منتشرشده در GitHub دریافت و نصب می‌شود؛ پس از خروج و ورود دوباره فعال می‌شود',
+        latest: 'آخرین نسخه منتشرشده',
+        latestChecking: 'در حال بررسی…',
+        latestFailed: 'GitHub در دسترس نیست',
+        latestUpToDate: '%s (به‌روز هستید)',
+        latestNew: '%s (جدید)',
+        install: 'نصب',
+        installing: 'در حال نصب…',
+        installed: 'نصب شد؛ خروج و ورود دوباره',
+        installFailed: 'ناموفق؛ دوباره',
         version: 'نسخه',
         events: 'رویدادها',
         fetch: 'دریافت رویدادها از time.ir',
@@ -82,7 +95,18 @@ const TEXT = {
         ntpAutoSub: 'On start and then every hour. The system clock is not changed; only this extension\'s clock and date are corrected',
         updates: 'Updates',
         checkUpdates: 'Check for a new version',
-        checkUpdatesSub: 'Asks GitHub once a day; nothing is installed, a notice is just shown in the popup',
+        checkUpdatesSub: 'Asks GitHub once a day and shows a newly published version in the popup',
+        autoInstall: 'Install new versions automatically',
+        autoInstallSub: 'Downloads and installs the version published on GitHub; it takes effect after you log out and back in',
+        latest: 'Latest published version',
+        latestChecking: 'Checking…',
+        latestFailed: 'GitHub is unreachable',
+        latestUpToDate: '%s (up to date)',
+        latestNew: '%s (new)',
+        install: 'Install',
+        installing: 'Installing…',
+        installed: 'Installed; log out and back in',
+        installFailed: 'Failed; retry',
         version: 'Version',
         events: 'Events',
         fetch: 'Download events from time.ir',
@@ -174,9 +198,50 @@ export default class JalaliCalendarPreferences extends ExtensionPreferences {
 
         const updates = new Adw.PreferencesGroup({title: t.updates});
         updates.add(toggle(t.checkUpdates, 'check-updates', t.checkUpdatesSub));
+        const auto = toggle(t.autoInstall, 'auto-install-updates', t.autoInstallSub);
+        settings.bind('check-updates', auto, 'sensitive', 0);
+        updates.add(auto);
+        const current = this.metadata['version-name'];
         const version = new Adw.ActionRow({title: t.version});
-        version.add_suffix(new Gtk.Label({label: this.metadata['version-name'], css_classes: ['dim-label']}));
+        version.add_suffix(new Gtk.Label({label: current, css_classes: ['dim-label']}));
         updates.add(version);
+        updates.add(this._latestRow(window, t, current));
         page.add(updates);
+    }
+
+    /** A row with the newest GitHub release and, when it is newer, a button to install it. */
+    _latestRow(window, t, current) {
+        const row = new Adw.ActionRow({title: t.latest});
+        const label = new Gtk.Label({label: t.latestChecking, css_classes: ['dim-label']});
+        const btn = new Gtk.Button({label: t.install, valign: Gtk.Align.CENTER, visible: false});
+        row.add_suffix(label);
+        row.add_suffix(btn);
+
+        const checker = new UpdateChecker();
+        window.connect('close-request', () => {
+            checker.destroy();
+            return false;
+        });
+        let release = null;
+        checker.latest().then(latest => {
+            release = latest;
+            const newer = isNewer(latest.version, current);
+            label.label = (newer ? t.latestNew : t.latestUpToDate).replace('%s', latest.version);
+            btn.visible = newer && !!latest.zip;
+        }).catch(() => {
+            label.label = t.latestFailed;
+        });
+        btn.connect('clicked', () => {
+            btn.sensitive = false;
+            btn.label = t.installing;
+            checker.install(release).then(() => {
+                btn.label = t.installed;
+            }).catch(e => {
+                console.error(`jalali-calendar: update failed: ${e.message}`);
+                btn.label = t.installFailed;
+                btn.sensitive = true;
+            });
+        });
+        return row;
     }
 }

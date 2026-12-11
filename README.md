@@ -10,7 +10,7 @@ Click the date to open a popup with:
 - events for the selected day from the public time.ir calendar (fetched one month at a time and cached in `~/.cache/jalali-calendar`, with bundled fixed-date holidays as an offline fallback)
 - a Jalali ↔ Gregorian converter (click the result to jump to that date)
 
-When a newer release exists on GitHub, a "Version X is available" button appears at the bottom of the popup and opens the release page. The extension does not update itself; see [Updating](#updating).
+When a newer release is published on GitHub, the bottom of the popup shows "Version X has been published on GitHub" with buttons to install it or open its release page. Installing can also happen automatically if you turn that on; see [Updating](#updating).
 
 You can scroll over the grid to change months. The UI is Persian by default, with English available in settings.
 
@@ -19,7 +19,7 @@ You can scroll over the grid to change months. The UI is Persian by default, wit
 - **Display:** language, whether to show the clock in the popup, whether to show the Gregorian and Hijri dates, and a Hijri adjustment of ±2 days to match Iran's official moon sighting.
 - **Clock sync (NTP):** the NTP server to use (any host name or IP address in the world) and automatic sync on start and every hour. The popup has a *Sync clock with NTP* button. Only the extension's clock and date are corrected; the system clock is never changed.
 - **Events:** turn time.ir downloads on or off, and show or hide holidays, religious, national and international occasions.
-- **Updates:** turn the daily check for a new version on or off.
+- **Updates:** turn the daily check for a new version on or off, choose whether new versions are installed automatically (off by default), and see the latest version published on GitHub with a button to install it.
 
 ## Install
 Requires GNOME Shell 45–48 (Ubuntu 24.04 ships 46).
@@ -38,22 +38,24 @@ Uninstall with `./install.sh uninstall`.
 Logs: `journalctl -f -o cat /usr/bin/gnome-shell | grep -i jalali`
 
 ## Updating
-Once a day the extension asks the GitHub releases API for the latest version number and compares it with the installed one. If a newer release exists, the popup shows a button that opens its release page. Nothing is downloaded or installed automatically, and you can turn the check off in the settings (*Updates*).
+Once a day the extension asks the GitHub releases API for the latest version and compares it with the installed one. If a newer release has been published, the popup shows its version with an *Install* button and a *Release page* button. The settings window (*Updates*) also shows the latest published version and can install it.
 
-To update, download the zip from the release page and run `gnome-extensions install --force jalali-calendar@jalalitray4gnome.shell-extension.zip`, or pull the repository and run `./install.sh` again. Then log out and back in (Wayland) or press Alt+F2, `r`, Enter (X11). Versions before 1.2.0 have no update check, so they need this manual step once.
+*Install* downloads the release's `.shell-extension.zip` from GitHub and runs `gnome-extensions install --force` on it, then copies the bundled fonts to `~/.local/share/fonts`. The new version takes effect after you log out and back in (Wayland) or restart the shell (X11). Turn on *Install new versions automatically* to do this without clicking; it is off by default. Turning off the update check stops both.
+
+To update by hand, download the zip from the release page and run `gnome-extensions install --force jalali-calendar@jalalitray4gnome.shell-extension.zip`, or pull the repository and run `./install.sh` again. Then log out and back in (Wayland) or press Alt+F2, `r`, Enter (X11). Versions before 1.2.0 have no update check, and versions before 1.3.0 cannot install updates, so they need this manual step once.
 
 ## Files
 | File | Purpose |
 |---|---|
 | `extension.js` | top-bar indicator and popup |
 | `ntp.js` | SNTP client used by the clock sync button |
-| `update.js` | checks GitHub releases for a newer version |
+| `update.js` | checks GitHub releases for a newer version and installs it |
 | `prefs.js` | libadwaita settings window |
 | `jalali.js` | Jalali/Hijri date math (no GNOME deps, verified against ICU for 1990–2099) |
 | `events.js` | time.ir client, disk cache and offline data |
 | `i18n.js` | Persian/English strings and digits |
 
-The bundled Vazirmatn font is under the SIL Open Font License (`fonts/OFL.txt`).
+The interface uses the bundled SG Kara FaNum font (by System Group), with Vazirmatn as a fallback. Both are under the SIL Open Font License 1.1 (`fonts/OFL.txt`). The installer and the extension copy them to `~/.local/share/fonts` when they are missing, because GNOME Shell only uses fonts installed on the system.
 
 ## License
 MIT. See [LICENSE](LICENSE). This project is based on [JalaliTray](https://github.com/avestura/JalaliTray) by Avestura (Aryan Ebrahimpour), which is also MIT-licensed, and both copyright notices are kept.

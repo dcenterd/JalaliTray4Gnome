@@ -90,6 +90,10 @@
       <default>true</default>
       <summary>Check GitHub for a newer version</summary>
     </key>
+    <key name="auto-install-updates" type="b">
+      <default>false</default>
+      <summary>Install a newer GitHub release automatically</summary>
+    </key>
     <key name="show-holidays" type="b">
       <default>true</default>
       <summary>Show official holidays</summary>

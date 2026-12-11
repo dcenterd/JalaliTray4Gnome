@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the JalaliTray4Gnome GNOME Shell extension for the current user.
 #   ./install.sh            install or update
-#   ./install.sh uninstall  remove it (the Vazirmatn font is left in place)
+#   ./install.sh uninstall  remove it (the bundled fonts are left in place)
 set -euo pipefail
 
 UUID="jalali-calendar@jalalitray4gnome"
@@ -28,12 +28,10 @@ mkdir -p "$DEST"
 cp -r "$SRC"/. "$DEST"/
 glib-compile-schemas "$DEST/schemas"
 
-if ! fc-list 2>/dev/null | grep -qi vazirmatn; then
-    echo "Installing the Vazirmatn font to $FONTS"
-    mkdir -p "$FONTS"
-    cp "$SRC"/fonts/Vazirmatn-*.ttf "$FONTS"/
-    fc-cache -f "$FONTS" >/dev/null 2>&1 || true
-fi
+echo "Installing the bundled fonts to $FONTS"
+mkdir -p "$FONTS"
+cp "$SRC"/fonts/*.ttf "$FONTS"/
+fc-cache -f "$FONTS" >/dev/null 2>&1 || true
 
 if [[ "${XDG_SESSION_TYPE:-}" == "x11" ]]; then
     echo "Restart GNOME Shell with Alt+F2, then r, Enter. Then run:"

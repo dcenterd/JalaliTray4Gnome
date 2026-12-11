@@ -1,7 +1,7 @@
 /* JalaliTray4Gnome: works on GNOME's dark and light shell styles. */
 
 .jc-panel-label {
-  font-family: "Vazirmatn", "Vazir", sans-serif;
+  font-family: "SG Kara FaNum", "Vazirmatn", "Vazir", sans-serif;
   font-weight: bold;
 }
 .jc-panel-holiday { color: #ff7b72; }
@@ -11,7 +11,7 @@
 .jc-item:hover, .jc-item:focus, .jc-item:active { background-color: transparent; }
 
 .jc-root {
-  font-family: "Vazirmatn", "Vazir", sans-serif;
+  font-family: "SG Kara FaNum", "Vazirmatn", "Vazir", sans-serif;
   spacing: 2px;
 }
 
@@ -100,3 +100,6 @@
   font-weight: bold;
 }
 .jc-conv-result:hover, .jc-conv-result:focus { background-color: rgba(128, 128, 128, 0.22); }
+
+.jc-update-text { font-size: 9pt; padding-top: 6px; }
+.jc-update-row { spacing: 6px; }

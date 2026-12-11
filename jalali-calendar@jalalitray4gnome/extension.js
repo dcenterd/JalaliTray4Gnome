@@ -18,7 +18,7 @@ import * as J from './jalali.js';
 import {strings, num, parseDigits, formatGregorian} from './i18n.js';
 import {EventStore} from './events.js';
 import {queryNtp} from './ntp.js';
-import {UpdateChecker, isNewer} from './update.js';
+import {UpdateChecker, isNewer, installFonts} from './update.js';
 
 const FRIDAY = 6;
 const NTP_RESYNC_SECONDS = 3600;
@@ -436,7 +436,7 @@ class JalaliIndicator extends PanelMenu.Button {
         this._updateClock();
     }
 
-    /** Shows a link to the release page when the extension found a newer version. */
+    /** Shows the newer GitHub release, with buttons to install it or open its page. */
     _renderUpdate() {
         if (!this._updateBox)
             return;
@@ -444,13 +444,26 @@ class JalaliIndicator extends PanelMenu.Button {
         const update = this._ext.update;
         if (!update || !this._settings.get_boolean('check-updates'))
             return;
-        const btn = new St.Button({
-            label: this._t.updateAvailable.replace('%s', this._n(update.version)),
-            style_class: 'jc-update',
-            can_focus: true,
-            x_expand: true,
-        });
-        btn.connect('clicked', () => {
+        const v = this._n(update.version);
+        const text = {
+            available: this._t.updateAvailable,
+            installing: this._t.updateInstalling,
+            installed: this._t.updateInstalled,
+            failed: this._t.updateFailed,
+        }[update.state] ?? this._t.updateAvailable;
+        const label = new St.Label({text: text.replace('%s', v), style_class: 'jc-update-text', x_expand: true});
+        wrapLabel(label, this._rtl);
+        this._updateBox.add_child(label);
+
+        const row = new St.BoxLayout({style_class: 'jc-update-row', x_expand: true});
+        const button = (text, onClick) => {
+            const btn = new St.Button({label: text, style_class: 'jc-update', can_focus: true, x_expand: true});
+            btn.connect('clicked', onClick);
+            row.add_child(btn);
+        };
+        if (update.zip && (update.state === 'available' || update.state === 'failed'))
+            button(this._t.updateInstall, () => this._ext.installUpdate());
+        button(this._t.updateNotes, () => {
             this.menu.close();
             try {
                 Gio.AppInfo.launch_default_for_uri(update.url, null);
@@ -458,7 +471,7 @@ class JalaliIndicator extends PanelMenu.Button {
                 console.error(`jalali-calendar: could not open ${update.url}: ${e.message}`);
             }
         });
-        this._updateBox.add_child(btn);
+        this._updateBox.add_child(row);
     }
 
     refreshUpdate() {
@@ -711,8 +724,9 @@ export default class JalaliCalendarExtension extends Extension {
         this.events = new EventStore();
         this.clockOffsetMs = 0; // local clock error measured by the last NTP sync
         this.ntp = {state: 'idle'};
-        this.update = null; // {version, url} when GitHub has a newer release
+        this.update = null; // {version, url, zip, state} when GitHub has a newer release
         this._updates = new UpdateChecker();
+        installFonts(this.dir.get_child('fonts').get_path()).catch(() => {});
         this._addIndicator();
         this._startUpdateChecks();
         this._posIds = ['changed::panel-position', 'changed::panel-index', 'changed::ntp-auto-sync'].map(sig =>
@@ -725,7 +739,8 @@ export default class JalaliCalendarExtension extends Extension {
             this._checkUpdate();
             return GLib.SOURCE_CONTINUE;
         });
-        this._updateSettingId = this._settings.connect('changed::check-updates', () => this._checkUpdate());
+        this._updateSettingIds = ['changed::check-updates', 'changed::auto-install-updates'].map(sig =>
+            this._settings.connect(sig, () => this._checkUpdate()));
     }
 
     _checkUpdate() {
@@ -735,11 +750,38 @@ export default class JalaliCalendarExtension extends Extension {
             return;
         }
         this._updates.latest().then(latest => {
-            this.update = isNewer(latest.version, this.metadata['version-name']) ? latest : null;
+            if (!isNewer(latest.version, this.metadata['version-name'])) {
+                this.update = null;
+                return;
+            }
+            // Keep the state of a release already being installed or installed this session.
+            if (this.update?.version !== latest.version)
+                this.update = {...latest, state: 'available'};
+            if (this.update.state === 'available' && this._settings.get_boolean('auto-install-updates'))
+                this.installUpdate();
         }).catch(e => {
             if (this._updates)
                 console.debug(`[jalali-calendar] update check failed: ${e.message}`);
         }).finally(() => this._indicator?.refreshUpdate());
+    }
+
+    /** Downloads and installs the newer release; it takes effect at the next login. */
+    installUpdate() {
+        const update = this.update;
+        if (!update?.zip || update.state === 'installing' || update.state === 'installed')
+            return;
+        update.state = 'installing';
+        this._indicator?.refreshUpdate();
+        this._updates.install(update).then(() => {
+            update.state = 'installed';
+        }).catch(e => {
+            update.state = 'failed';
+            if (this._updates)
+                console.error(`[jalali-calendar] update to ${update.version} failed: ${e.message}`);
+        }).finally(() => {
+            if (this._updates)
+                this._indicator?.refreshUpdate();
+        });
     }
 
     _addIndicator() {
@@ -756,10 +798,9 @@ export default class JalaliCalendarExtension extends Extension {
             GLib.source_remove(this._updateTimerId);
             this._updateTimerId = 0;
         }
-        if (this._updateSettingId) {
-            this._settings.disconnect(this._updateSettingId);
-            this._updateSettingId = 0;
-        }
+        for (const id of this._updateSettingIds ?? [])
+            this._settings.disconnect(id);
+        this._updateSettingIds = null;
         this._updates?.destroy();
         this._updates = null;
         for (const id of this._posIds ?? [])

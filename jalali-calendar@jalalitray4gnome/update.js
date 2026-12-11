@@ -1,11 +1,13 @@
-// Checks the GitHub releases of JalaliTray4Gnome for a newer version. Only the
-// version number and release page are read; nothing is downloaded or installed.
+// Checks the GitHub releases of JalaliTray4Gnome for a newer version and, when
+// asked, downloads the release zip and installs it with `gnome-extensions install`.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Soup from 'gi://Soup?version=3.0';
 
 const LATEST_URL = 'https://api.github.com/repos/dcenterd/JalaliTray4Gnome/releases/latest';
+const ASSET_SUFFIX = '.shell-extension.zip';
+const DOWNLOAD_PREFIX = 'https://github.com/dcenterd/JalaliTray4Gnome/releases/download/';
 
 const parts = v => String(v).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
 
@@ -33,7 +35,7 @@ export class UpdateChecker {
         this._session = null;
     }
 
-    /** Resolves to {version, url} of the latest release; rejects on any failure. */
+    /** Resolves to {version, url, zip} of the latest release (zip may be null); rejects on any failure. */
     latest() {
         return new Promise((resolve, reject) => {
             if (!this._session) {
@@ -51,11 +53,113 @@ export class UpdateChecker {
                         const json = JSON.parse(new TextDecoder().decode(bytes.get_data()));
                         if (typeof json?.tag_name !== 'string' || typeof json?.html_url !== 'string')
                             throw new Error('unexpected response');
-                        resolve({version: json.tag_name.replace(/^v/i, ''), url: json.html_url});
+                        const asset = (json.assets ?? []).find(a =>
+                            typeof a?.browser_download_url === 'string' &&
+                            a.browser_download_url.startsWith(DOWNLOAD_PREFIX) &&
+                            a.browser_download_url.endsWith(ASSET_SUFFIX));
+                        resolve({
+                            version: json.tag_name.replace(/^v/i, ''),
+                            url: json.html_url,
+                            zip: asset?.browser_download_url ?? null,
+                        });
                     } catch (e) {
                         reject(e);
                     }
                 });
         });
     }
+
+    /** Downloads `release.zip` and installs it over the current copy. Resolves when done. */
+    async install(release) {
+        if (!release?.zip)
+            throw new Error('the release has no extension zip');
+        const bytes = await this._download(release.zip);
+        const dir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'jalali-calendar']);
+        GLib.mkdir_with_parents(dir, 0o755);
+        const path = GLib.build_filenamev([dir, `update-${release.version}${ASSET_SUFFIX}`]);
+        GLib.file_set_contents(path, bytes.get_data());
+        try {
+            await run(['gnome-extensions', 'install', '--force', path]);
+        } finally {
+            GLib.unlink(path);
+        }
+        const dest = GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell', 'extensions', UUID]);
+        await run(['glib-compile-schemas', GLib.build_filenamev([dest, 'schemas'])]).catch(() => {});
+        await installFonts(GLib.build_filenamev([dest, 'fonts']));
+    }
+
+    _download(url) {
+        return new Promise((resolve, reject) => {
+            if (!this._session) {
+                reject(new Error('checker destroyed'));
+                return;
+            }
+            const msg = Soup.Message.new('GET', url);
+            this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, this._cancellable,
+                (session, res) => {
+                    try {
+                        const bytes = session.send_and_read_finish(res);
+                        if (msg.get_status() !== Soup.Status.OK)
+                            throw new Error(`HTTP ${msg.get_status()}`);
+                        resolve(bytes);
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+        });
+    }
+}
+
+const UUID = 'jalali-calendar@jalalitray4gnome';
+
+function run(argv) {
+    return new Promise((resolve, reject) => {
+        try {
+            const proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDERR_PIPE);
+            proc.communicate_utf8_async(null, null, (p, res) => {
+                try {
+                    const [, , stderr] = p.communicate_utf8_finish(res);
+                    if (p.get_successful())
+                        resolve();
+                    else
+                        reject(new Error(`${argv[0]} failed: ${(stderr ?? '').trim()}`));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        } catch (e) {
+            reject(e);
+        }
+    });
+}
+
+/**
+ * Copies the bundled .ttf files into the user's font folder when they are
+ * missing there; GNOME Shell only sees fonts that fontconfig knows about.
+ */
+export async function installFonts(srcDir) {
+    const fontsDir = GLib.build_filenamev([GLib.get_user_data_dir(), 'fonts']);
+    let copied = false;
+    try {
+        const src = Gio.File.new_for_path(srcDir);
+        const iter = src.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        let info;
+        while ((info = iter.next_file(null))) {
+            const name = info.get_name();
+            if (!name.toLowerCase().endsWith('.ttf'))
+                continue;
+            const dest = Gio.File.new_for_path(GLib.build_filenamev([fontsDir, name]));
+            if (dest.query_exists(null))
+                continue;
+            GLib.mkdir_with_parents(fontsDir, 0o755);
+            src.get_child(name).copy(dest, Gio.FileCopyFlags.NONE, null, null);
+            copied = true;
+        }
+    } catch (e) {
+        console.debug(`[jalali-calendar] could not install fonts: ${e.message}`);
+        return false;
+    }
+    if (copied)
+        await run(['fc-cache', '-f', fontsDir]).catch(() => {});
+    return copied;
 }
