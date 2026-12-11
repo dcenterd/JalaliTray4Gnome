@@ -40,7 +40,7 @@ Logs: `journalctl -f -o cat /usr/bin/gnome-shell | grep -i jalali`
 ## Updating
 Once a day the extension asks the GitHub releases API for the latest version and compares it with the installed one. If a newer release has been published, the popup shows its version with an *Install* button and a *Release page* button. The settings window (*Updates*) also shows the latest published version and can install it.
 
-*Install* downloads the release's `.shell-extension.zip` from GitHub and runs `gnome-extensions install --force` on it, then copies the bundled fonts to `~/.local/share/fonts`. The new version takes effect after you log out and back in (Wayland) or restart the shell (X11). Turn on *Install new versions automatically* to do this without clicking; it is off by default. Turning off the update check stops both.
+*Install* downloads the release's `.shell-extension.zip` from GitHub, unpacks it over the installed copy (it does not use `gnome-extensions install --force`, which would unload the running extension until the next login), then copies the bundled fonts to `~/.local/share/fonts`. The new version takes effect after you log out and back in (Wayland) or restart the shell (X11). Turn on *Install new versions automatically* to do this without clicking; it is off by default. Turning off the update check stops both.
 
 To update by hand, download the zip from the release page and run `gnome-extensions install --force jalali-calendar@jalalitray4gnome.shell-extension.zip`, or pull the repository and run `./install.sh` again. Then log out and back in (Wayland) or press Alt+F2, `r`, Enter (X11). Versions before 1.2.0 have no update check, and versions before 1.3.0 cannot install updates, so they need this manual step once.
 

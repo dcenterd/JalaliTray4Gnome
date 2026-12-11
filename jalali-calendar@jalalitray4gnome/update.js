@@ -1,5 +1,5 @@
 // Checks the GitHub releases of JalaliTray4Gnome for a newer version and, when
-// asked, downloads the release zip and installs it with `gnome-extensions install`.
+// asked, downloads the release zip and unpacks it over the installed copy.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -78,12 +78,23 @@ export class UpdateChecker {
         GLib.mkdir_with_parents(dir, 0o755);
         const path = GLib.build_filenamev([dir, `update-${release.version}${ASSET_SUFFIX}`]);
         GLib.file_set_contents(path, bytes.get_data());
+        // Unpack over the current files rather than `gnome-extensions install --force`:
+        // that first uninstalls the running copy through GNOME Shell, which removes
+        // the indicator until the next login.
+        const dest = GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell', 'extensions', UUID]);
+        const staging = GLib.build_filenamev([dir, 'staging']);
         try {
-            await run(['gnome-extensions', 'install', '--force', path]);
+            await run(['rm', '-rf', staging]);
+            await run(['unzip', '-q', '-o', path, '-d', staging]);
+            const [, meta] = GLib.file_get_contents(GLib.build_filenamev([staging, 'metadata.json']));
+            if (JSON.parse(new TextDecoder().decode(meta)).uuid !== UUID)
+                throw new Error('the zip is not this extension');
+            GLib.mkdir_with_parents(dest, 0o755);
+            await run(['cp', '-rT', staging, dest]);
         } finally {
             GLib.unlink(path);
+            await run(['rm', '-rf', staging]).catch(() => {});
         }
-        const dest = GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell', 'extensions', UUID]);
         await run(['glib-compile-schemas', GLib.build_filenamev([dest, 'schemas'])]).catch(() => {});
         await installFonts(GLib.build_filenamev([dest, 'fonts']));
     }
