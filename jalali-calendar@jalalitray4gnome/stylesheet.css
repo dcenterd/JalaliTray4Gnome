@@ -17,6 +17,8 @@
 
 .jc-clock { font-size: 17pt; font-weight: bold; }
 .jc-jalali { font-size: 10.5pt; font-weight: bold; }
+.jc-jalali-holiday { color: #f66151; }
+.jc-jalali-workday { color: #3584e4; }
 .jc-sub { font-size: 8.5pt; color: #9a9996; }
 
 .jc-icon-button {

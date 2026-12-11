@@ -522,6 +522,9 @@ class JalaliIndicator extends PanelMenu.Button {
         this._requestMonth(this._viewYear, this._viewMonth);
 
         this._jalaliLabel.text = this._jalaliText(this._today);
+        const offDay = J.persianWeekday(this._today) === FRIDAY || this._events.isHoliday(this._today);
+        this._jalaliLabel.style_class = offDay
+            ? 'jc-jalali jc-jalali-holiday' : 'jc-jalali jc-jalali-workday';
         this._gregLabel.text = formatGregorian(this._today);
         this._gregLabel.visible = this._settings.get_boolean('show-gregorian');
         this._hijriLabel.text = this._hijriText(this._today);
